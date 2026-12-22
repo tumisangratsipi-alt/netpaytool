@@ -10,7 +10,7 @@ export default function NotFound() {
         Page not found
       </h1>
       <p className="mb-8 max-w-sm" style={{ color: "var(--text-muted)" }}>
-        That page doesn't exist. Head back to the calculator.
+        That page does not exist. Head back to the calculator.
       </p>
       <Link
         href="/"

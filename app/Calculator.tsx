@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import {
   calculateTax,
   getNetForPeriod,
@@ -11,9 +12,17 @@ import {
   STANDARD_DEDUCTION,
   PAY_PERIOD_LABELS,
   PAY_PERIOD_DIVISOR,
+  TAX_METHODOLOGY_DATE,
+  stateTaxMethodLabel,
   type FilingStatus,
   type PayPeriod,
 } from "@/lib/tax-data";
+import {
+  CALCMONEY_PDF_LIBRARY,
+  CALCMONEY_SALARY_TO_HOURLY,
+  CALCMONEY_STATE_TAX_RELOCATION,
+} from "@/lib/calcmoney-links";
+import { EMAIL_CAPTURE_SITE } from "@/lib/email-capture";
 import { resolveNetPayRoute, type NetPayRouteResult } from "@/lib/routingLogic";
 import { logTelemetry } from "@/actions/logTelemetry";
 import { captureEmail } from "@/actions/captureEmail";
@@ -91,7 +100,7 @@ function ResultCard({ result, period }: { result: ReturnType<typeof calculateTax
         </p>
       </div>
 
-      <TaxBreakdownBar federalTax={result.federalTax} fica={fica} stateTax={result.stateTax} grossAnnual={result.grossAnnual} />
+      <TaxBreakdownBar federalTax={result.federalTax} fica={fica} stateTax={result.stateTax + result.sdiTax} grossAnnual={result.grossAnnual} />
 
       {/* Breakdown grid */}
       <div className="holo-panel p-4 mt-6 space-y-2">
@@ -115,6 +124,12 @@ function ResultCard({ result, period }: { result: ReturnType<typeof calculateTax
           <div className="flex justify-between items-center">
             <span className="terminal-label">{result.stateName} income tax</span>
             <span className="font-mono text-sm tabular-nums" style={{ color: "var(--rose-500)" }}>-{formatCurrencyFull(result.stateTax)}</span>
+          </div>
+        )}
+        {result.sdiTax > 0 && (
+          <div className="flex justify-between items-center">
+            <span className="terminal-label">California SDI (1.3%)</span>
+            <span className="font-mono text-sm tabular-nums" style={{ color: "var(--rose-500)" }}>-{formatCurrencyFull(result.sdiTax)}</span>
           </div>
         )}
         <div className="flex justify-between items-center pt-2 mt-1" style={{ borderTop: "1px solid var(--border-subtle)" }}>
@@ -147,31 +162,40 @@ function ResultCard({ result, period }: { result: ReturnType<typeof calculateTax
       </div>
 
       <p className="text-xs mt-5 leading-relaxed" style={{ color: "var(--text-muted)" }}>
-        Federal tax uses 2026 brackets with standard deduction ({formatCurrencyFull(STANDARD_DEDUCTION[result.filingStatus])}). State tax uses effective rate estimates. Actual withholding may differ based on W-4 elections, pre-tax benefits, and local taxes.
+        Federal tax uses 2026 brackets with standard deduction ({formatCurrencyFull(STANDARD_DEDUCTION[result.filingStatus])}). {stateTaxMethodLabel(result)}. Source date {TAX_METHODOLOGY_DATE}. Actual withholding may differ based on W-4 elections, pre-tax benefits, and local taxes.
       </p>
 
       <div className="mt-6 space-y-3">
+        <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          Compare this take-home figure with another state, or convert the same salary into an hourly rate.
+        </p>
         <a
-          href="https://calcmoney.io/calculators/net-worth"
+          href={CALCMONEY_STATE_TAX_RELOCATION}
           target="_blank"
           rel="noopener noreferrer"
           className="btn-orbital block w-full text-center py-3"
           style={{ textDecoration: "none" }}
         >
-          Build wealth from {formatCurrencyFull(result.netAnnual)} net: investment and net worth tools at CalcMoney &rarr;
+          Compare two states on CalcMoney
         </a>
-
-        <div className="pt-3 border-t" style={{ borderColor: "var(--border-default, rgba(255,255,255,0.06))" }}>
-          <p className="text-xs font-bold mb-2" style={{ color: "var(--text-muted)" }}>Related tools</p>
-          <div className="flex flex-col gap-2">
-            <a href="https://salaryfact.com" target="_blank" rel="noopener noreferrer" className="text-sm" style={{ color: "#22C55E", textDecoration: "none" }}>
-              SalaryFact: how does your salary compare in your city? &rarr;
-            </a>
-            <a href="https://networthrank.com" target="_blank" rel="noopener noreferrer" className="text-sm" style={{ color: "#22C55E", textDecoration: "none" }}>
-              NetWorthRank: what wealth percentile does your income put you in? &rarr;
-            </a>
-          </div>
-        </div>
+        <a
+          href={CALCMONEY_SALARY_TO_HOURLY}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full text-center py-3 text-sm"
+          style={{ color: "#22C55E", textDecoration: "none", border: "1px solid var(--border-default)", borderRadius: 8 }}
+        >
+          Convert this salary to an hourly rate
+        </a>
+        <a
+          href={CALCMONEY_PDF_LIBRARY}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block text-sm"
+          style={{ color: "#22C55E", textDecoration: "none" }}
+        >
+          CalcMoney PDF library
+        </a>
       </div>
     </div>
   );
@@ -447,11 +471,19 @@ function EmailCapture() {
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [errMsg, setErrMsg] = useState("");
 
+  const pathname = usePathname();
+  const [noop, setNoop] = useState(false);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatus("loading");
-    const res = await captureEmail(email);
+    const res = await captureEmail({
+      email,
+      site: EMAIL_CAPTURE_SITE,
+      path: pathname || "/",
+    });
     if (res.ok) {
+      setNoop(Boolean(res.noop));
       setStatus("done");
     } else {
       setErrMsg(res.error ?? "Something went wrong.");
@@ -462,16 +494,22 @@ function EmailCapture() {
   if (status === "done") {
     return (
       <div className="mt-6 rounded-xl px-5 py-4 text-center" style={{ background: "var(--color-paper-2)", border: "1px solid var(--color-accent-dark)" }}>
-        <p className="text-sm font-semibold" style={{ color: "var(--color-accent)" }}>You&rsquo;re on the list.</p>
-        <p className="text-xs mt-1" style={{ color: "var(--color-ink-muted)" }}>We&rsquo;ll send paycheck optimization tips. Unsubscribe any time.</p>
+        <p className="text-sm font-semibold" style={{ color: "var(--color-accent)" }}>
+          {noop ? "Email endpoint is not configured." : "You are on the list."}
+        </p>
+        <p className="text-xs mt-1" style={{ color: "var(--color-ink-muted)" }}>
+          {noop
+            ? "The address was not stored because email delivery is not turned on yet."
+            : "We will send the 50-state take-home card to that address. Unsubscribe any time."}
+        </p>
       </div>
     );
   }
 
   return (
     <div className="mt-6 rounded-xl px-5 py-5" style={{ background: "var(--color-paper-2)", border: "1px solid var(--color-border)" }}>
-      <p className="text-sm font-semibold mb-1" style={{ color: "var(--color-ink)" }}>Get paycheck tips + tax saving strategies</p>
-      <p className="text-xs mb-4" style={{ color: "var(--color-ink-muted)" }}>We break down what&rsquo;s eating your paycheck and how to keep more of it.</p>
+      <p className="text-sm font-semibold mb-1" style={{ color: "var(--color-ink)" }}>Email me the 50-state take-home card</p>
+      <p className="text-xs mb-4" style={{ color: "var(--color-ink-muted)" }}>One card with net annual and monthly pay, federal, state, and FICA lines, and filing-status variants.</p>
       <form onSubmit={handleSubmit} className="flex gap-2">
         <input
           type="email"
@@ -488,7 +526,7 @@ function EmailCapture() {
           className="rounded-lg px-4 py-2 text-sm font-semibold transition-[opacity,transform] duration-150 ease-out active:scale-[0.97] disabled:opacity-50"
           style={{ background: "var(--color-accent)", color: "var(--color-accent-ink)" }}
         >
-          {status === "loading" ? "..." : "Notify me"}
+          {status === "loading" ? "..." : "Email me the card"}
         </button>
       </form>
       {status === "error" && <p className="text-xs mt-2" style={{ color: "var(--color-hud-negative)" }}>{errMsg}</p>}

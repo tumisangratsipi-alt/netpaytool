@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Plus_Jakarta_Sans } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -10,9 +9,10 @@ const clashDisplay = localFont({
   display: "swap",
 });
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+// Self-hosted so production builds do not depend on Google Fonts CSS URLs.
+const plusJakartaSans = localFont({
+  src: "../assets/fonts/plus-jakarta-sans/PlusJakartaSans-latin.woff2",
+  weight: "400 800",
   variable: "--font-sans",
   display: "swap",
 });

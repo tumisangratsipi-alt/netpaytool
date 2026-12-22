@@ -40,7 +40,7 @@
       "id": "state-tax-rates",
       "file": "lib/tax-data.ts",
       "fields": ["STATE_TAX_RATES"],
-      "description": "Simplified single effective marginal rate per state (at $100,000 single-filer taxable income, reverse-engineered as the reference income that matched this file's pre-existing methodology), used as a proxy since this calculator doesn't model full state bracket schedules.",
+      "description": "Simplified single effective marginal rate per state except California (at $100,000 single-filer taxable income). California uses progressive FTB 2026 brackets instead of this flat rate. Other taxing states still use the labelled flat-rate proxy.",
       "real_source": {
         "name": "Tax Foundation, \"2026 State Individual Income Tax Rates and Brackets\"",
         "url": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/",
@@ -59,6 +59,34 @@
         "note": "The existing update-data.yml workflow watches lib/tax-data.ts for diffs but its script never touches this section - a real state-level rate change would go completely undetected there. As of 2026-09-08, the generic data-freshness-check.yml job Slack-alerts once next_check_due passes, but it does not fetch or verify Tax Foundation's real data itself - someone still has to re-run the manual audit. A real live check (like the federal-tax-data entry has) has not been built for this table."
       },
       "next_check_due": "2027-02-01"
+    },
+    {
+      "id": "california-tax-data",
+      "file": "lib/tax-data.ts",
+      "fields": [
+        "CA_STANDARD_DEDUCTION",
+        "CA_PERSONAL_EXEMPTION_CREDIT",
+        "CA_EXEMPTION_PHASEOUT",
+        "CA_BRACKETS",
+        "CA_SDI_RATE"
+      ],
+      "description": "California 2026 progressive income tax brackets, standard deduction, personal exemption credit and phaseout, plus 2026 SDI withholding.",
+      "real_source": {
+        "name": "FTB Tax News October 2026 indexing + 2026 Form 540 tax rate schedules; EDD 2026 SDI rate",
+        "url": "https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html",
+        "real_cadence": "annual, FTB indexing typically published in the autumn before the tax year forms"
+      },
+      "last_verified": {
+        "date": "2026-12-22",
+        "commit": "pending",
+        "method": "manual check against FTB October 2026 Tax News, the 2026 540 rate schedule PDF, and EDD 2026 SDI publications"
+      },
+      "automated_check": {
+        "exists": false,
+        "status": "missing",
+        "note": "No live FTB scrape is wired. Re-check when FTB publishes the next indexing notice."
+      },
+      "next_check_due": "2027-10-15"
     }
   ]
 }

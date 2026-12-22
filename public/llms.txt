@@ -6,18 +6,21 @@
 - Covers all 50 states plus DC
 - Applies the 2026 federal income tax brackets (10%, 12%, 22%, 24%, 32%, 35%, 37%) after the standard deduction
 - Includes FICA: Social Security 6.2% up to the $184,500 wage base, Medicare 1.45%, and the 0.9% additional Medicare tax over $200,000 (single) or $250,000 (married)
-- Applies one effective income tax rate per state
+- Applies California 2026 progressive brackets, standard deduction, exemption credit, and 1.3% SDI
+- Applies one labelled effective income tax rate per other taxing state
 - Shows effective and marginal tax rates
 
 ## Data sources
 - Federal brackets and standard deduction: IRS Rev. Proc. 2025-32 (tax year 2026)
 - Social Security wage base: Social Security Administration announcement of October 24, 2025 ($184,500 for 2026)
-- State income tax: Tax Foundation, "2026 State Individual Income Tax Rates and Brackets". Each state is reduced to a single effective rate, measured at $100,000 of single-filer taxable income, so results for states with graduated brackets are estimates
+- California income tax: Franchise Tax Board 2026 brackets, standard deduction, and exemption credits (FTB Tax News, October 2026). California SDI: EDD 2026 rate of 1.3%
+- Other state income tax: Tax Foundation, "2026 State Individual Income Tax Rates and Brackets". Each non-California taxing state is reduced to a single labelled effective rate, measured at $100,000 of single-filer taxable income, so those results are estimates
 - Not modeled: local city and county income taxes in the net pay result, pre-tax deductions such as 401(k) and health insurance, and W-4 withholding choices
 
 ## Key facts (computed by this calculator, single filer)
-- $75,000 salary in California: about $54,600 a year after tax
-- $75,000 salary in Texas, which has no state income tax: about $61,600 a year after tax
+- $75,000 salary in California: about $57,952 a year after tax, using 2026 progressive brackets and 1.3% SDI
+- $120,000 salary in California: about $84,919 a year after tax. California income tax on that salary is about $6,771, not 9.3% of gross
+- $75,000 salary in Texas, which has no state income tax: about $61,593 a year after tax
 - 2026 standard deduction: $16,100 single, $32,200 married filing jointly, $24,150 head of household
 - Social Security tax stops at $184,500 of wages; Medicare tax applies to all wages
 

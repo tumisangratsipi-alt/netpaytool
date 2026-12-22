@@ -121,6 +121,12 @@ export const MEDICARE_SURTAX_THRESHOLD_MARRIED = 250000;
 // 9%, but MA's flat rate has been 5% since 2020, with its "millionaire's
 // tax" surtax only applying above $1,083,150, nowhere close to the
 // $100K reference income this file uses.
+//
+// California is the exception to the flat-rate model. CA: 0.093 below is
+// the 9.3% marginal bracket that starts at $75,197 of 2026 single taxable
+// income. Applying 9.3% to gross wages overstated California income tax
+// on pages such as /120000/ca. calculateTax() uses the FTB 2026 progressive
+// schedules instead. Other states still use the labelled flat rate.
 export const STATE_TAX_RATES: Record<string, number> = {
   AL: 0.05, AK: 0, AZ: 0.025, AR: 0.039, CA: 0.093,
   CO: 0.044, CT: 0.06, DE: 0.066, FL: 0, GA: 0.0519,
@@ -134,6 +140,86 @@ export const STATE_TAX_RATES: Record<string, number> = {
   VA: 0.0575, WA: 0, WV: 0.0482, WI: 0.053, WY: 0,
   DC: 0.085,
 };
+
+// Source dates shown on calculator pages.
+export const FEDERAL_TAX_SOURCE_DATE = "2026-08-31";
+export const STATE_TAX_SOURCE_DATE = "2026-09-04";
+export const CALIFORNIA_TAX_SOURCE_DATE = "2026-10-13";
+export const TAX_METHODOLOGY_DATE = "2026-12-22";
+
+// California 2026 personal income tax.
+// Source: FTB Tax News, October 2026 indexing
+// (https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html)
+// and 2026 Form 540 tax rate schedules
+// (https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf).
+// Standard deduction, exemption credits, and brackets below match those
+// FTB figures. Exemption-credit AGI phaseout thresholds are the 2026
+// indexed amounts published with the same FTB release.
+export const CA_STANDARD_DEDUCTION: Record<FilingStatus, number> = {
+  single: 5900,
+  married: 11800,
+  hoh: 11800,
+};
+
+export const CA_PERSONAL_EXEMPTION_CREDIT: Record<FilingStatus, number> = {
+  single: 158,
+  married: 316,
+  hoh: 158,
+};
+
+export const CA_EXEMPTION_PHASEOUT: Record<
+  FilingStatus,
+  { threshold: number; step: number; reduction: number }
+> = {
+  single: { threshold: 260778, step: 2500, reduction: 6 },
+  married: { threshold: 521561, step: 2500, reduction: 12 },
+  hoh: { threshold: 391173, step: 2500, reduction: 6 },
+};
+
+export const CA_BRACKETS: Record<FilingStatus, [number, number, number][]> = {
+  single: [
+    [0, 11456, 0.01],
+    [11456, 27157, 0.02],
+    [27157, 42861, 0.04],
+    [42861, 59498, 0.06],
+    [59498, 75197, 0.08],
+    [75197, 384109, 0.093],
+    [384109, 460927, 0.103],
+    [460927, 768213, 0.113],
+    [768213, Infinity, 0.123],
+  ],
+  married: [
+    [0, 22912, 0.01],
+    [22912, 54314, 0.02],
+    [54314, 85722, 0.04],
+    [85722, 118996, 0.06],
+    [118996, 150394, 0.08],
+    [150394, 768218, 0.093],
+    [768218, 921854, 0.103],
+    [921854, 1536426, 0.113],
+    [1536426, Infinity, 0.123],
+  ],
+  hoh: [
+    [0, 22927, 0.01],
+    [22927, 54316, 0.02],
+    [54316, 70018, 0.04],
+    [70018, 86654, 0.06],
+    [86654, 102356, 0.08],
+    [102356, 522385, 0.093],
+    [522385, 626864, 0.103],
+    [626864, 1044771, 0.113],
+    [1044771, Infinity, 0.123],
+  ],
+};
+
+// 1% Mental Health Services Tax on California taxable income over $1,000,000.
+export const CA_MENTAL_HEALTH_TAX_THRESHOLD = 1_000_000;
+export const CA_MENTAL_HEALTH_TAX_RATE = 0.01;
+
+// 2026 SDI withholding: 1.3% of all wages, no wage cap.
+// Source: EDD DE 3395 / DE 201 for 2026.
+export const CA_SDI_RATE = 0.013;
+export const CA_SDI_SOURCE_DATE = "2026-01-01";
 
 export const STATE_NAMES: Record<string, string> = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
@@ -149,19 +235,76 @@ export const STATE_NAMES: Record<string, string> = {
   DC: "Washington D.C.",
 };
 
+export type StateTaxMethod = "california-progressive" | "flat-effective" | "none";
+
 export interface TaxResult {
   grossAnnual: number;
   federalTax: number;
   socialSecurity: number;
   medicare: number;
   stateTax: number;
+  sdiTax: number;
   totalDeductions: number;
   netAnnual: number;
   effectiveFederalRate: number;
+  effectiveStateRate: number;
   effectiveTotalRate: number;
   stateCode: string;
   stateName: string;
   filingStatus: FilingStatus;
+  stateTaxMethod: StateTaxMethod;
+}
+
+function taxFromBrackets(
+  taxableIncome: number,
+  brackets: [number, number, number][],
+): number {
+  let tax = 0;
+  for (const [min, max, rate] of brackets) {
+    if (taxableIncome <= min) break;
+    tax += (Math.min(taxableIncome, max) - min) * rate;
+  }
+  return tax;
+}
+
+export function californiaExemptionCredit(
+  grossAnnual: number,
+  filingStatus: FilingStatus,
+): number {
+  const base = CA_PERSONAL_EXEMPTION_CREDIT[filingStatus];
+  const phaseout = CA_EXEMPTION_PHASEOUT[filingStatus];
+  if (grossAnnual <= phaseout.threshold) return base;
+  const steps = Math.ceil((grossAnnual - phaseout.threshold) / phaseout.step);
+  return Math.max(0, base - steps * phaseout.reduction);
+}
+
+export function calculateCaliforniaIncomeTax(
+  grossAnnual: number,
+  filingStatus: FilingStatus,
+): number {
+  const taxableIncome = Math.max(0, grossAnnual - CA_STANDARD_DEDUCTION[filingStatus]);
+  const bracketTax = taxFromBrackets(taxableIncome, CA_BRACKETS[filingStatus]);
+  const mentalHealthTax =
+    Math.max(0, taxableIncome - CA_MENTAL_HEALTH_TAX_THRESHOLD) * CA_MENTAL_HEALTH_TAX_RATE;
+  const credit = californiaExemptionCredit(grossAnnual, filingStatus);
+  return Math.max(0, bracketTax + mentalHealthTax - credit);
+}
+
+export function getStateTaxMethod(stateCode: string): StateTaxMethod {
+  if (stateCode === "CA") return "california-progressive";
+  if ((STATE_TAX_RATES[stateCode] ?? 0) === 0) return "none";
+  return "flat-effective";
+}
+
+export function stateTaxMethodLabel(result: TaxResult): string {
+  if (result.stateTaxMethod === "california-progressive") {
+    return "California 2026 progressive brackets after the California standard deduction and personal exemption credit";
+  }
+  if (result.stateTaxMethod === "none") {
+    return `${result.stateName} has no state income tax on wages`;
+  }
+  const rate = STATE_TAX_RATES[result.stateCode] ?? 0;
+  return `${result.stateName} simplified flat rate of ${formatPercent(rate)} of gross pay, taken from the Tax Foundation 2026 marginal rate at $100,000 of single-filer taxable income`;
 }
 
 export function calculateTax(
@@ -172,13 +315,7 @@ export function calculateTax(
   // 1. Federal income tax (after standard deduction)
   const deduction = STANDARD_DEDUCTION[filingStatus];
   const taxableIncome = Math.max(0, grossAnnual - deduction);
-  const brackets = FEDERAL_BRACKETS[filingStatus];
-
-  let federalTax = 0;
-  for (const [min, max, rate] of brackets) {
-    if (taxableIncome <= min) break;
-    federalTax += (Math.min(taxableIncome, max) - min) * rate;
-  }
+  const federalTax = taxFromBrackets(taxableIncome, FEDERAL_BRACKETS[filingStatus]);
 
   // 2. Social Security
   const ssTaxable = Math.min(grossAnnual, SOCIAL_SECURITY_WAGE_BASE);
@@ -192,11 +329,18 @@ export function calculateTax(
     grossAnnual * MEDICARE_RATE +
     Math.max(0, grossAnnual - surtaxThreshold) * MEDICARE_SURTAX_RATE;
 
-  // 4. State income tax (flat effective rate, approximation)
-  const stateRate = STATE_TAX_RATES[stateCode] ?? 0;
-  const stateTax = grossAnnual * stateRate;
+  // 4. State income tax
+  const stateTaxMethod = getStateTaxMethod(stateCode);
+  let stateTax = 0;
+  let sdiTax = 0;
+  if (stateTaxMethod === "california-progressive") {
+    stateTax = calculateCaliforniaIncomeTax(grossAnnual, filingStatus);
+    sdiTax = grossAnnual * CA_SDI_RATE;
+  } else if (stateTaxMethod === "flat-effective") {
+    stateTax = grossAnnual * (STATE_TAX_RATES[stateCode] ?? 0);
+  }
 
-  const totalDeductions = federalTax + socialSecurity + medicare + stateTax;
+  const totalDeductions = federalTax + socialSecurity + medicare + stateTax + sdiTax;
   const netAnnual = grossAnnual - totalDeductions;
 
   return {
@@ -205,13 +349,16 @@ export function calculateTax(
     socialSecurity,
     medicare,
     stateTax,
+    sdiTax,
     totalDeductions,
     netAnnual,
     effectiveFederalRate: grossAnnual > 0 ? federalTax / grossAnnual : 0,
+    effectiveStateRate: grossAnnual > 0 ? (stateTax + sdiTax) / grossAnnual : 0,
     effectiveTotalRate: grossAnnual > 0 ? totalDeductions / grossAnnual : 0,
     stateCode,
     stateName: STATE_NAMES[stateCode] ?? stateCode,
     filingStatus,
+    stateTaxMethod,
   };
 }
 

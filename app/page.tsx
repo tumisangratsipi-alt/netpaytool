@@ -1,6 +1,13 @@
 import Calculator from "./Calculator";
 import type { Metadata } from "next";
 import Link from "next/link";
+import {
+  calculateTax,
+  formatCurrencyFull,
+  STATE_NAMES,
+  TAX_METHODOLOGY_DATE,
+} from "@/lib/tax-data";
+import { IMPRESSION_SALARY_STATE_PAGES } from "@/lib/impression-pages";
 
 export const metadata: Metadata = {
   title: "Take-Home Pay Calculator: Net Pay After Taxes",
@@ -15,7 +22,7 @@ const faqItems = [
   },
   {
     q: "Why is my take-home pay different from what this calculator shows?",
-    a: "This calculator uses the 2026 standard deduction and effective state tax rates. Your actual paycheck may differ based on: pre-tax deductions (401k, health insurance, HSA), additional W-4 withholding elections, local city or county taxes, and state-specific deductions. Use this as an estimate: your payroll department has the exact numbers.",
+    a: "This calculator uses the 2026 federal standard deduction, California 2026 progressive brackets, and labelled flat rates for other states. Your actual paycheck may differ based on: pre-tax deductions (401k, health insurance, HSA), additional W-4 withholding elections, local city or county taxes, and state-specific deductions. Use this as an estimate: your payroll department has the exact numbers.",
   },
   {
     q: "What is the difference between gross pay and net pay?",
@@ -50,6 +57,12 @@ const faqJsonLd = {
 };
 
 export default function Home() {
+  const ca120 = calculateTax(120000, "single", "CA");
+  const tx100 = calculateTax(100000, "single", "TX");
+  const ny80 = calculateTax(80000, "single", "NY");
+  const ca120Married = calculateTax(120000, "married", "CA");
+  const ca120Hoh = calculateTax(120000, "hoh", "CA");
+
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
@@ -61,10 +74,10 @@ export default function Home() {
         style={{ background: "rgba(9,9,11,0.95)", borderColor: "var(--border)", backdropFilter: "blur(8px)" }}
       >
         <div className="max-w-2xl mx-auto px-4 py-4 flex items-center justify-between">
-          <a href="/" className="font-display font-bold text-lg tracking-tight flex items-center gap-2" style={{ color: "var(--text-primary)", textDecoration: "none" }}>
+          <Link href="/" className="font-display font-bold text-lg tracking-tight flex items-center gap-2" style={{ color: "var(--text-primary)", textDecoration: "none" }}>
             <img src="/logo.png" alt="NetPayTool logo" style={{ height: "28px", width: "auto" }} />
             <span className="text-gradient-1">netpay</span>tool.com
-          </a>
+          </Link>
           
             {/* Mobile: single CTA */}
             <a href="https://calcmoney.io" target="_blank" rel="noopener" className="sm:hidden text-xs px-3 py-1 rounded-full font-semibold" style={{ color: "var(--color-accent)", border: "1px solid var(--color-accent-dark)", textDecoration: "none" }}>More Tools →</a>
@@ -77,7 +90,7 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 py-10 flex-1">
+      <main className="max-w-2xl mx-auto px-4 py-10 flex-1 w-full min-w-0">
         {/* Hero */}
         <div className="mb-8 text-center">
           <h1 className="font-display mb-4 leading-[1.1]" style={{ fontSize: "clamp(2rem, 8vw, 3.5rem)" }}>
@@ -86,9 +99,18 @@ export default function Home() {
             <span className="text-gradient-1">Calculator</span>
           </h1>
           <p className="text-lg leading-relaxed max-w-lg mx-auto" style={{ color: "var(--text-muted)" }}>
-            Enter your salary, filing status, and state. See your exact net pay after{" "}
+            Enter your salary, filing status, and state. See net pay after federal tax, state tax, and FICA.
+            A $120,000 salary in California takes home {formatCurrencyFull(ca120.netAnnual)} for a single filer
+            after {formatCurrencyFull(ca120.federalTax)} federal tax, {formatCurrencyFull(ca120.stateTax)} California income tax,{" "}
+            {formatCurrencyFull(ca120.sdiTax)} SDI, and {formatCurrencyFull(ca120.socialSecurity + ca120.medicare)} FICA.
+          </p>
+          <p className="text-sm leading-relaxed max-w-lg mx-auto mt-3" style={{ color: "var(--text-muted)" }}>
+            On that same $120,000 California salary, married filing jointly takes home {formatCurrencyFull(ca120Married.netAnnual)} and head of household takes home {formatCurrencyFull(ca120Hoh.netAnnual)}.
+            A $100,000 salary in Texas takes home {formatCurrencyFull(tx100.netAnnual)}.
+            An $80,000 salary in New York takes home {formatCurrencyFull(ny80.netAnnual)}.
+            Methodology and source date: {TAX_METHODOLOGY_DATE}.{" "}
             <Link href="/methodology" style={{ color: "#22C55E", textDecoration: "none" }}>
-              federal and state taxes
+              Read the methodology
             </Link>
             .
           </p>
@@ -98,7 +120,7 @@ export default function Home() {
           >
             <span className="live-dot" />
             <span className="terminal-label" style={{ letterSpacing: "0.08em" }}>
-              Free. No sign-up. No data collected.
+              Free. No sign-up. Calculator inputs stay in the browser.
             </span>
           </div>
         </div>
@@ -107,34 +129,28 @@ export default function Home() {
 
         {/* Popular calculations */}
         <section className="mt-14">
-          <h2 className="text-xl font-bold mb-4">Popular take-home pay calculations</h2>
+          <h2 className="text-xl font-bold mb-4">Salary and state pages with search impressions</h2>
           <p className="text-sm mb-4" style={{ color: "var(--text-muted)" }}>
-            See exact net pay for common salaries in the most searched states.
+            These 21 salary and state pages had page-level Search Console impressions from 5 Sep to 20 Dec 2026. Each page shows federal, state, and FICA lines plus single, married, and head of household take-home.
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {[
-              { salary: 75000,  state: "ca", label: "$75K in California" },
-              { salary: 75000,  state: "tx", label: "$75K in Texas" },
-              { salary: 100000, state: "ca", label: "$100K in California" },
-              { salary: 100000, state: "tx", label: "$100K in Texas" },
-              { salary: 60000,  state: "fl", label: "$60K in Florida" },
-              { salary: 80000,  state: "ny", label: "$80K in New York" },
-              { salary: 90000,  state: "wa", label: "$90K in Washington" },
-              { salary: 65000,  state: "il", label: "$65K in Illinois" },
-              { salary: 55000,  state: "oh", label: "$55K in Ohio" },
-              { salary: 120000, state: "ca", label: "$120K in California" },
-              { salary: 50000,  state: "ga", label: "$50K in Georgia" },
-              { salary: 150000, state: "ny", label: "$150K in New York" },
-            ].map(({ salary, state, label }) => (
-              <Link
-                key={`${salary}-${state}`}
-                href={`/${salary}/${state}`}
-                className="aura-panel p-4 text-sm hover:opacity-80"
-                style={{ textDecoration: "none", color: "var(--text-primary)" }}
-              >
-                {label}
-              </Link>
-            ))}
+            {IMPRESSION_SALARY_STATE_PAGES.map(({ salary, state }) => {
+              const code = state.toUpperCase();
+              const result = calculateTax(salary, "single", code);
+              return (
+                <Link
+                  key={`${salary}-${state}`}
+                  href={`/${salary}/${state}`}
+                  className="aura-panel p-4 text-sm hover:opacity-80"
+                  style={{ textDecoration: "none", color: "var(--text-primary)" }}
+                >
+                  {formatCurrencyFull(salary)} in {STATE_NAMES[code]}
+                  <span className="block text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                    {formatCurrencyFull(result.netAnnual)} take-home, single
+                  </span>
+                </Link>
+              );
+            })}
           </div>
         </section>
 
@@ -170,9 +186,9 @@ export default function Home() {
             </p>
           </div>
           <p className="mt-3 text-xs">
-            Not financial or tax advice. Results are estimates based on standard deductions and effective state rates. &copy; {new Date().getFullYear()} netpaytool.com
+            Not financial or tax advice. Results are estimates based on 2026 federal brackets, California progressive brackets, and labelled flat rates for other states. Source date {TAX_METHODOLOGY_DATE}. &copy; {new Date().getFullYear()} netpaytool.com
             {" · "}
-            <a href="/privacy" style={{ color: "#22C55E", textDecoration: "none" }}>Privacy</a>
+            <Link href="/privacy" style={{ color: "#22C55E", textDecoration: "none" }}>Privacy</Link>
             {" · "}
             <a href="https://www.youtube.com/@CalcMoney" target="_blank" rel="noopener noreferrer" style={{ color: "#22C55E", textDecoration: "none" }}>YouTube</a>
           </p>

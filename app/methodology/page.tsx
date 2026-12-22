@@ -47,8 +47,9 @@ export default function MethodologyPage() {
 
           <section>
             <h2 className="text-lg font-bold mb-3" style={{ color: "var(--text)" }}>State income tax</h2>
-            <p>State income tax uses a simplified effective rate for each state, based on Tax Foundation 2026 data (the marginal rate at $100,000 in taxable income). Nine states have no income tax: Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas, Washington, and Wyoming. For other states, we apply a flat effective rate approximation rather than full graduated bracket calculations.</p>
-            <p className="mt-3">This means state tax estimates are approximations: actual state tax can differ based on state-specific deductions, credits, and local taxes not captured here.</p>
+            <p>California uses the Franchise Tax Board 2026 progressive brackets, the 2026 California standard deduction ($5,900 single, $11,800 married or head of household), and the 2026 personal exemption credit ($158 single or head of household, $316 married), including the exemption-credit AGI phaseout. California take-home also subtracts 2026 SDI at 1.3% of wages, with no wage cap. Source date for the California figures: 13 Oct 2026 FTB indexing notice.</p>
+            <p className="mt-3">Nine states have no income tax: Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas, Washington, and Wyoming. Other states use a labelled simplified flat rate from Tax Foundation 2026 data (the marginal rate at $100,000 in taxable income). Those flat-rate figures are estimates, not full graduated state calculations. Source date for the Tax Foundation table: 4 Sep 2026. Page methodology date: 22 Dec 2026.</p>
+            <p className="mt-3">Actual state tax can differ based on state-specific deductions, credits, and local taxes not captured here.</p>
           </section>
 
           <section>
@@ -56,7 +57,8 @@ export default function MethodologyPage() {
             <ul className="space-y-2 list-disc list-inside">
               <li>Pre-tax deductions (401k contributions, health insurance premiums, HSA contributions) are not accounted for. These reduce your taxable income and would increase your actual take-home pay.</li>
               <li>Local city and county income taxes are not included.</li>
-              <li>State tax uses effective rate estimates, not full graduated state bracket calculations.</li>
+              <li>California uses progressive 2026 brackets. Other taxing states use labelled flat-rate estimates, not full graduated state bracket calculations.</li>
+              <li>California SDI is included. Other state payroll programs, including Washington Cares, are not modeled.</li>
               <li>This tool does not store any data you enter. All calculations happen in your browser.</li>
             </ul>
           </section>
