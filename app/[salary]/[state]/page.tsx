@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { SALARY_TIERS } from "@/lib/salary-tiers";
 import Calculator from "@/app/Calculator";
 import {
@@ -9,7 +10,15 @@ import {
   getNetForPeriod,
   formatCurrencyFull,
   formatPercent,
+  TAX_METHODOLOGY_DATE,
+  stateTaxMethodLabel,
 } from "@/lib/tax-data";
+import { isImpressionSalaryStatePage } from "@/lib/impression-pages";
+import {
+  CALCMONEY_PDF_LIBRARY,
+  CALCMONEY_SALARY_TO_HOURLY,
+  CALCMONEY_STATE_TAX_RELOCATION,
+} from "@/lib/calcmoney-links";
 
 export const dynamic = "force-static";
 
@@ -108,6 +117,20 @@ function formatK(n: number): string {
   return n >= 1000 ? `$${n / 1000}k` : `$${n}`;
 }
 
+function stateTaxFaqLine(
+  name: string,
+  salary: number,
+  result: ReturnType<typeof calculateTax>,
+): string {
+  if (result.stateTaxMethod === "none") {
+    return `No. ${name} has no state income tax. A ${formatCurrencyFull(salary)} salary in ${name} has $0 state income tax.`;
+  }
+  if (result.stateTaxMethod === "california-progressive") {
+    return `Yes. California uses 2026 progressive brackets after the $5,900 single standard deduction and the $158 personal exemption credit. On a ${formatCurrencyFull(salary)} salary, a single filer owes ${formatCurrencyFull(result.stateTax)} in California income tax, plus ${formatCurrencyFull(result.sdiTax)} in California SDI at 1.3% of wages.`;
+  }
+  return `Yes. ${name} is modeled with a simplified flat rate of ${formatPercent(STATE_TAX_RATES[result.stateCode] ?? 0)} of gross pay. On a ${formatCurrencyFull(salary)} salary, that is ${formatCurrencyFull(result.stateTax)} in state income tax.`;
+}
+
 export default async function SalaryStatePage({
   params,
 }: {
@@ -120,13 +143,14 @@ export default async function SalaryStatePage({
   if (!salary || !code) return <div>Not found</div>;
 
   const name = STATE_NAMES[code];
-  const stateRate = STATE_TAX_RATES[code] ?? 0;
-  const hasStateTax = stateRate > 0;
 
   // Calculate for all three filing statuses
   const single = calculateTax(salary, "single", code);
   const married = calculateTax(salary, "married", code);
   const hoh = calculateTax(salary, "hoh", code);
+  const featured = isImpressionSalaryStatePage(salary, stateSlug);
+  const singleFica = single.socialSecurity + single.medicare;
+  const texasPeer = calculateTax(salary, "single", "TX");
 
   const gross = formatCurrencyFull(salary);
   const singleNet = formatCurrencyFull(single.netAnnual);
@@ -171,7 +195,7 @@ export default async function SalaryStatePage({
         name: `What is the take-home pay for a ${gross} salary in ${name}?`,
         acceptedAnswer: {
           "@type": "Answer",
-          text: `A ${gross} salary in ${name} takes home approximately ${singleNet} per year for a single filer after federal income tax, ${name} state income tax${hasStateTax ? ` (${formatPercent(stateRate)} effective rate)` : " (none)"}, Social Security, and Medicare. That works out to ${formatCurrencyFull(getNetForPeriod(single.netAnnual, "biweekly"))} bi-weekly or ${formatCurrencyFull(getNetForPeriod(single.netAnnual, "monthly"))} monthly.`,
+          text: `A ${gross} salary in ${name} takes home approximately ${singleNet} per year for a single filer after federal income tax of ${formatCurrencyFull(single.federalTax)}, ${name} state income tax of ${formatCurrencyFull(single.stateTax)}, Social Security of ${formatCurrencyFull(single.socialSecurity)}, and Medicare of ${formatCurrencyFull(single.medicare)}. That works out to ${formatCurrencyFull(getNetForPeriod(single.netAnnual, "biweekly"))} bi-weekly or ${formatCurrencyFull(getNetForPeriod(single.netAnnual, "monthly"))} monthly.`,
         },
       },
       {
@@ -187,9 +211,7 @@ export default async function SalaryStatePage({
         name: `Does ${name} have state income tax on a ${gross} salary?`,
         acceptedAnswer: {
           "@type": "Answer",
-          text: hasStateTax
-            ? `Yes. ${name} has a ${formatPercent(stateRate)} effective state income tax rate. On a ${gross} salary, state income tax comes to approximately ${formatCurrencyFull(single.stateTax)} per year.`
-            : `No. ${name} has no state income tax. This means your ${gross} salary avoids state-level income tax entirely, keeping an extra ${formatCurrencyFull(salary * 0.05)}-${formatCurrencyFull(salary * 0.09)} per year compared to high-tax states like California or New York.`,
+          text: stateTaxFaqLine(name, salary, single),
         },
       },
       {
@@ -197,7 +219,7 @@ export default async function SalaryStatePage({
         name: `What is the effective tax rate on ${gross} in ${name}?`,
         acceptedAnswer: {
           "@type": "Answer",
-          text: `The total effective tax rate on a ${gross} salary in ${name} is approximately ${formatPercent(single.effectiveTotalRate)} for a single filer. This includes ${formatPercent(single.effectiveFederalRate)} federal income tax, ${hasStateTax ? `${formatPercent(stateRate)} state income tax, ` : "no state income tax, "}6.2% Social Security (up to the wage base), and 1.45% Medicare.`,
+          text: `The total effective tax rate on a ${gross} salary in ${name} is approximately ${formatPercent(single.effectiveTotalRate)} for a single filer. This includes ${formatPercent(single.effectiveFederalRate)} federal income tax, ${formatPercent(single.effectiveStateRate)} state tax, 6.2% Social Security (up to the wage base), and 1.45% Medicare.`,
         },
       },
     ],
@@ -214,24 +236,24 @@ export default async function SalaryStatePage({
         style={{ background: "rgba(9,9,11,0.95)", borderColor: "var(--border)", backdropFilter: "blur(8px)" }}
       >
         <div className="max-w-2xl mx-auto px-4 py-4 flex items-center justify-between">
-          <a
+          <Link
             href="/"
             className="font-bold text-lg tracking-tight flex items-center gap-2"
             style={{ color: "var(--text-primary)", textDecoration: "none" }}
           >
             <img src="/logo.png" alt="NetPayTool logo" style={{ height: "28px", width: "auto" }} />
             <span className="text-gradient-1">net</span>paytool.com
-          </a>
+          </Link>
           <span className="text-xs" style={{ color: "var(--text-muted)" }}>
             IRS 2026 Tax Data
           </span>
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 py-10 flex-1">
+      <main className="max-w-2xl mx-auto px-4 py-10 flex-1 w-full min-w-0">
         {/* Breadcrumb */}
         <nav className="text-xs mb-6" style={{ color: "var(--text-muted)" }}>
-          <a href="/" style={{ color: "var(--amber-500)", textDecoration: "none" }}>NetPayTool</a>
+          <Link href="/" style={{ color: "var(--amber-500)", textDecoration: "none" }}>NetPayTool</Link>
           {" / "}
           <span>{gross}</span>
           {" / "}
@@ -248,8 +270,15 @@ export default async function SalaryStatePage({
           <p className="text-base leading-relaxed" style={{ color: "var(--text-muted)" }}>
             A {gross} salary in {name} takes home{" "}
             <strong style={{ color: "var(--amber-400)" }}>{singleNet}</strong>{" "}
-            per year for a single filer after federal tax, {isNoTaxState ? "no state income tax, " : `${name} state tax, `}
-            Social Security, and Medicare. The calculator below lets you adjust filing status and see your exact breakdown.
+            per year for a single filer. Federal income tax is {formatCurrencyFull(single.federalTax)}.
+            {" "}{name} income tax is {formatCurrencyFull(single.stateTax)}.
+            {single.sdiTax > 0 ? ` California SDI is ${formatCurrencyFull(single.sdiTax)}.` : ""}
+            {" "}FICA is {formatCurrencyFull(singleFica)} ({formatCurrencyFull(single.socialSecurity)} Social Security and {formatCurrencyFull(single.medicare)} Medicare).
+            Married filing jointly takes home {formatCurrencyFull(married.netAnnual)}. Head of household takes home {formatCurrencyFull(hoh.netAnnual)}.
+          </p>
+          <p className="text-sm mt-3 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+            {stateTaxMethodLabel(single)}. Federal figures use IRS 2026 brackets. Methodology and source date: {TAX_METHODOLOGY_DATE}.{" "}
+            <Link href="/methodology" style={{ color: "var(--amber-500)", textDecoration: "none" }}>Read the methodology</Link>.
           </p>
         </div>
 
@@ -295,15 +324,19 @@ export default async function SalaryStatePage({
                   { label: "Gross income", s: single.grossAnnual, m: married.grossAnnual, h: hoh.grossAnnual, bold: false },
                   { label: "Federal income tax", s: single.federalTax, m: married.federalTax, h: hoh.federalTax, bold: false },
                   { label: `${name} state tax`, s: single.stateTax, m: married.stateTax, h: hoh.stateTax, bold: false },
+                  ...(single.sdiTax > 0
+                    ? [{ label: "California SDI (1.3%)", s: single.sdiTax, m: married.sdiTax, h: hoh.sdiTax, bold: false }]
+                    : []),
                   { label: "Social Security (6.2%)", s: single.socialSecurity, m: married.socialSecurity, h: hoh.socialSecurity, bold: false },
                   { label: "Medicare (1.45%)", s: single.medicare, m: married.medicare, h: hoh.medicare, bold: false },
+                  { label: "FICA total", s: singleFica, m: married.socialSecurity + married.medicare, h: hoh.socialSecurity + hoh.medicare, bold: false },
                   { label: "Total deductions", s: single.totalDeductions, m: married.totalDeductions, h: hoh.totalDeductions, bold: false },
                   { label: "Net annual take-home", s: single.netAnnual, m: married.netAnnual, h: hoh.netAnnual, bold: true },
-                ].map((row, i) => (
+                ].map((row, i, rows) => (
                   <tr
                     key={i}
                     style={{
-                      borderBottom: i < 6 ? "1px solid var(--border-subtle)" : "none",
+                      borderBottom: i < rows.length - 1 ? "1px solid var(--border-subtle)" : "none",
                       background: row.bold ? "rgba(212,175,55,0.07)" : "transparent",
                     }}
                   >
@@ -325,7 +358,7 @@ export default async function SalaryStatePage({
             </table>
           </div>
           <p className="text-xs mt-2" style={{ color: "var(--text-muted)" }}>
-            Based on IRS 2026 tax brackets and standard deductions. State tax calculated at the {name} effective rate of {hasStateTax ? formatPercent(stateRate) : "0% (no state income tax)"}.
+            Based on IRS 2026 tax brackets and standard deductions. {stateTaxMethodLabel(single)}. Source date {TAX_METHODOLOGY_DATE}.
           </p>
         </section>
 
@@ -339,11 +372,36 @@ export default async function SalaryStatePage({
           </p>
           <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
             A single filer earning {gross} in {name} has a <strong style={{ color: "var(--amber-400)" }}>{formatPercent(single.effectiveTotalRate)} total effective tax rate</strong>: {formatPercent(single.effectiveFederalRate)} federal,{" "}
-            {hasStateTax ? `${formatPercent(stateRate)} ${name} state, ` : `0% ${name} state (no income tax), `}
-            plus 7.65% FICA. The marginal rate on the top dollar of income is higher than the effective rate shown here.
-            {isNoTaxState && ` ${name} workers keep an extra ${formatCurrencyFull(salary * 0.05)}-${formatCurrencyFull(salary * 0.09)} per year compared to high-tax states.`}
+            {formatPercent(single.effectiveStateRate)} {name} state, plus FICA of {formatCurrencyFull(singleFica)}.
+            {isNoTaxState && ` The same salary in Texas, another no-income-tax state, takes home ${formatCurrencyFull(texasPeer.netAnnual)} for a single filer.`}
           </p>
         </div>
+
+        {featured && (
+          <section className="mb-10 aura-panel p-5">
+            <h2 className="text-lg font-bold mb-3">Filing status comparison on {gross} in {name}</h2>
+            <p className="text-sm leading-relaxed mb-3" style={{ color: "var(--text-muted)" }}>
+              Single filers take home {formatCurrencyFull(single.netAnnual)}. Married filing jointly takes home {formatCurrencyFull(married.netAnnual)}. Head of household takes home {formatCurrencyFull(hoh.netAnnual)}.
+              Federal tax is {formatCurrencyFull(single.federalTax)} single, {formatCurrencyFull(married.federalTax)} married, and {formatCurrencyFull(hoh.federalTax)} head of household.
+              The same {gross} salary in Texas takes home {formatCurrencyFull(texasPeer.netAnnual)} for a single filer.
+            </p>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
+              Compare a second state with the{" "}
+              <a href={CALCMONEY_STATE_TAX_RELOCATION} target="_blank" rel="noopener noreferrer" style={{ color: "#22C55E", textDecoration: "none" }}>
+                CalcMoney state tax relocation calculator
+              </a>
+              , convert pay periods with the{" "}
+              <a href={CALCMONEY_SALARY_TO_HOURLY} target="_blank" rel="noopener noreferrer" style={{ color: "#22C55E", textDecoration: "none" }}>
+                salary to hourly calculator
+              </a>
+              , or open the{" "}
+              <a href={CALCMONEY_PDF_LIBRARY} target="_blank" rel="noopener noreferrer" style={{ color: "#22C55E", textDecoration: "none" }}>
+                CalcMoney PDF library
+              </a>
+              .
+            </p>
+          </section>
+        )}
 
         {/* Interactive calculator */}
         <section className="mb-10">
@@ -366,13 +424,11 @@ export default async function SalaryStatePage({
               },
               {
                 q: `Does ${name} have state income tax on a ${gross} salary?`,
-                a: hasStateTax
-                  ? `Yes. ${name} has an effective state income tax rate of ${formatPercent(stateRate)} applied to a ${gross} salary, resulting in ${formatCurrencyFull(single.stateTax)} in state taxes annually.`
-                  : `No. ${name} has no state income tax. Your ${gross} salary avoids state income tax entirely. This is a significant advantage over states like California (9.3%) or New York (6.85%), which would take an additional ${formatCurrencyFull(salary * 0.06)}-${formatCurrencyFull(salary * 0.09)} per year.`,
+                a: stateTaxFaqLine(name, salary, single),
               },
               {
                 q: `What is the effective tax rate on ${gross} in ${name}?`,
-                a: `The total effective tax rate on a ${gross} salary in ${name} is ${formatPercent(single.effectiveTotalRate)} for a single filer. This includes ${formatPercent(single.effectiveFederalRate)} federal income tax, ${hasStateTax ? `${formatPercent(stateRate)} ${name} state income tax, ` : `0% state income tax, `}6.2% Social Security on wages up to $184,500, and 1.45% Medicare.`,
+                a: `The total effective tax rate on a ${gross} salary in ${name} is ${formatPercent(single.effectiveTotalRate)} for a single filer. This includes ${formatPercent(single.effectiveFederalRate)} federal income tax, ${formatCurrencyFull(single.stateTax)} ${name} state income tax, ${formatCurrencyFull(singleFica)} FICA, 6.2% Social Security on wages up to $184,500, and 1.45% Medicare.`,
               },
             ].map((item, i) => (
               <div key={i} className="aura-panel p-5">
@@ -446,24 +502,24 @@ export default async function SalaryStatePage({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <p>
               Data: IRS 2026 tax brackets.{" "}
-              <a href="/methodology" style={{ color: "var(--amber-500)", textDecoration: "none" }}>
+              <Link href="/methodology" style={{ color: "var(--amber-500)", textDecoration: "none" }}>
                 Methodology &rarr;
-              </a>
+              </Link>
             </p>
             <a
-              href="https://calcmoney.io/calculators/net-worth"
+              href={CALCMONEY_STATE_TAX_RELOCATION}
               target="_blank"
               rel="noopener noreferrer"
               style={{ display: "inline-flex", alignItems: "center", padding: "5px 12px", borderRadius: "999px", background: "rgba(212,175,55,0.1)", color: "var(--amber-500)", border: "1px solid rgba(212,175,55,0.25)", textDecoration: "none", fontSize: "12px", fontWeight: 600 }}
             >
-              Net worth and investment tools at CalcMoney &rarr;
+              Compare two states on CalcMoney
             </a>
           </div>
           <p className="mt-3 text-xs">
             Estimates only. Actual take-home pay may differ based on additional withholdings, deductions, or local taxes.
             &copy; {new Date().getFullYear()} netpaytool.com
             {" · "}
-            <a href="/privacy" style={{ color: "var(--amber-500)", textDecoration: "none" }}>Privacy</a>
+            <Link href="/privacy" style={{ color: "var(--amber-500)", textDecoration: "none" }}>Privacy</Link>
           </p>
         </div>
       </footer>

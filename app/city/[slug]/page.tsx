@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import Calculator from "@/app/Calculator";
 import { CITY_DATA, LOCAL_TAX_CITY_SLUGS, type CityData } from "@/lib/city-data";
@@ -84,7 +85,7 @@ function buildFaqs(city: (typeof CITY_DATA)[string]): FaqItem[] {
     {
       q: hasStateTax ? `How much state income tax do you pay in ${city.name}?` : `Does ${city.name} have state income tax?`,
       a: hasStateTax
-        ? `${city.state} has an effective state income tax rate of ${formatPercent(result.stateTax / city.medianSalary)} on a ${gross} salary, totalling ${formatCurrencyFull(result.stateTax)} annually.${city.localIncomeTax ? ` Additionally, ${city.localTaxName} applies at up to ${formatPercent(city.localIncomeTax)}.` : ""}`
+        ? `${city.state} state income tax on a ${gross} salary is ${formatCurrencyFull(result.stateTax)} for a single filer using this site's labelled state method.${city.localIncomeTax ? ` Additionally, ${city.localTaxName} applies at up to ${formatPercent(city.localIncomeTax)}.` : ""}`
         : `No. ${city.state} has no state income tax. Workers in ${city.name} avoid state income tax entirely, keeping an extra ${formatCurrencyFull(city.medianSalary * 0.05)} to ${formatCurrencyFull(city.medianSalary * 0.09)} per year compared to high-tax states like California or New York.`,
     },
     {
@@ -135,9 +136,9 @@ export default async function CityPayPage({ params }: { params: Promise<{ slug: 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: webpageJsonLd }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd }} />
 
-      <main className="max-w-2xl mx-auto px-4 py-10">
+      <main className="max-w-2xl mx-auto px-4 py-10 w-full min-w-0">
         <nav className="text-xs mb-6" style={{ color: "var(--text-muted)" }}>
-          <a href="/" style={{ color: "var(--color-accent)", textDecoration: "none" }}>netpaytool.com</a>
+          <Link href="/" style={{ color: "var(--color-accent)", textDecoration: "none" }}>netpaytool.com</Link>
           {" / "}<span>City</span>{" / "}<span>{city.name}</span>
         </nav>
 
@@ -248,7 +249,7 @@ export default async function CityPayPage({ params }: { params: Promise<{ slug: 
           </div>
         </section>
 
-        <a href="/" style={{ color: "var(--color-accent)", textDecoration: "none", fontSize: 14 }}>&larr; Back to netpaytool.com</a>
+        <Link href="/" style={{ color: "var(--color-accent)", textDecoration: "none", fontSize: 14 }}>&larr; Back to netpaytool.com</Link>
       </main>
     </>
   );

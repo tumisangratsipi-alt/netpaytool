@@ -29,6 +29,11 @@ export default function PrivacyPage() {
           We do collect anonymous usage data through Google Analytics 4 (page views, session
           duration, device type). This data contains no personally identifiable information.
         </p>
+        <p className="leading-relaxed mt-3">
+          If you submit the optional take-home card form, we store the email address together
+          with the site tag netpaytool and the page path. Salary and tax inputs from the
+          calculator are still not stored.
+        </p>
       </section>
 
       <section className="mb-8">
